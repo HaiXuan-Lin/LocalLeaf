@@ -29,9 +29,11 @@ contextBridge.exposeInMainWorld("localleafBridge", {
   chooseTexDirectory: () => ipcRenderer.invoke("app:choose-tex-directory"),
   resetTexDirectory: () => ipcRenderer.invoke("app:reset-tex-directory"),
   getAppInfo: () => ipcRenderer.invoke("app:get-info"),
+  // Commands from the app's menus (DesktopApp.sendCommand). Returns a
+  // function that stops listening.
   onCommand: (handler) => {
-    ipcRenderer.on("app:command", (_event, command, payload) => {
-      handler(command, payload);
-    });
+    const listener = (_event, command, payload) => handler(command, payload);
+    ipcRenderer.on("app:command", listener);
+    return () => ipcRenderer.removeListener("app:command", listener);
   },
 });

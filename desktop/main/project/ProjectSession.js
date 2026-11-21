@@ -387,11 +387,16 @@ class ProjectSession extends EventEmitter {
 
   // ----------------------------------------------------------------- compile
 
-  async compile({ rootDocId, draft, stopOnFirstError }) {
+  async compile({ rootDocId, draft, stopOnFirstError, preview = false }) {
     const requested = rootDocId && this.tree.getNode(rootDocId);
     const rootNode =
       requested && requested.type === "doc" ? requested : this.getRootDocNode();
-    return await this.compiler.compile({ rootNode, draft, stopOnFirstError });
+    return await this.compiler.compile({
+      rootNode,
+      draft,
+      stopOnFirstError,
+      preview,
+    });
   }
 
   async clearCompileCache() {

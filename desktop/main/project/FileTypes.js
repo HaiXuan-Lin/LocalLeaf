@@ -76,70 +76,23 @@ const IGNORED_DIRECTORIES = new Set([
 // Hidden files that are still useful to see and edit.
 const VISIBLE_DOTFILES = new Set([".latexmkrc", ".gitignore"]);
 
-// By-products of an in-place LaTeX build. They stay on disk (latexmk needs
-// them) but are kept out of the file tree, like TeXstudio's "auxiliary files".
-const BUILD_ARTIFACT_SUFFIXES = [
-  ".acn",
-  ".acr",
-  ".alg",
-  ".aux",
-  ".bcf",
-  ".blg",
-  ".dvi",
-  ".fdb_latexmk",
-  ".fls",
-  ".glg",
-  ".glo",
-  ".gls",
-  ".glsdefs",
-  ".idx",
-  ".ilg",
-  ".ind",
-  ".lof",
-  ".log",
-  ".lol",
-  ".lot",
-  ".maf",
-  ".nav",
-  ".nlo",
-  ".nls",
-  ".out",
-  ".pdfsync",
-  ".run.xml",
-  ".snm",
-  ".spl",
-  ".swp",
-  ".synctex",
-  ".synctex(busy)",
-  ".synctex.gz",
-  ".synctex.gz(busy)",
-  ".tdo",
-  ".thm",
-  ".toc",
-  ".vrb",
-  ".xdv",
-];
+// Everything a compile produces (PDF, .aux, .log, .bbl, .synctex.gz, ...)
+// goes into a folder of this name next to the compiled file (see
+// Compiler.js). These folders are kept out of the file tree, unless the
+// setting "showBuildArtifacts" is on.
+const BUILD_DIRECTORY = "build";
 
-function isIgnoredDirectory(name) {
+function isIgnoredDirectory(name, { showBuildArtifacts = false } = {}) {
+  if (name === BUILD_DIRECTORY) return !showBuildArtifacts;
   return IGNORED_DIRECTORIES.has(name) || name.startsWith(".");
 }
 
-function isBuildArtifact(name) {
-  const lower = name.toLowerCase();
-  return BUILD_ARTIFACT_SUFFIXES.some((suffix) => lower.endsWith(suffix));
-}
-
-function isIgnoredFile(name, { showBuildArtifacts = false } = {}) {
+function isIgnoredFile(name) {
   if (name.startsWith(".")) {
     return !VISIBLE_DOTFILES.has(name);
   }
-  if (name.endsWith("~")) {
-    return true;
-  }
-  if (!showBuildArtifacts && isBuildArtifact(name)) {
-    return true;
-  }
-  return false;
+  // backup copies left by editors
+  return name.endsWith("~");
 }
 
 function isTextFilename(name) {
@@ -228,8 +181,8 @@ module.exports = {
   ROOT_DOC_EXTENSIONS,
   MAX_DOC_LENGTH,
   SNIFF_BYTES,
+  BUILD_DIRECTORY,
   classify,
-  isBuildArtifact,
   isCleanFilename,
   isEditableString,
   isIgnoredDirectory,

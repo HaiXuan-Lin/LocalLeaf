@@ -206,7 +206,7 @@ route(
 );
 
 route("GET", "/project/:projectId/download/zip", async ({ session }) => {
-  // Zip the folder as it is on disk, minus VCS data and build by-products.
+  // Zip the folder as it is on disk, minus VCS data and build/ folders.
   const tmpDir = await fsp.mkdtemp(Path.join(os.tmpdir(), "localleaf-zip-"));
   const zipPath = Path.join(tmpDir, "project.zip");
   const files = [];
@@ -245,6 +245,9 @@ route("POST", "/project/:projectId/compile", async ({ session, request }) => {
     rootDocId: body.rootDoc_id,
     draft: Boolean(body.draft),
     stopOnFirstError: Boolean(body.stopOnFirstError),
+    // Switching to another main file shows its last PDF at once; the editor
+    // then compiles it for real (Compiler._cachedPreview, compile-preview.tsx).
+    preview: true,
   });
   return json(result);
 });

@@ -24,7 +24,10 @@ export type DesktopBridge = {
     version: string;
     platform: string;
   }>;
-  onCommand: (handler: (command: string, payload?: unknown) => void) => void;
+  /** Commands from the app's menus; returns a function that unsubscribes. */
+  onCommand: (
+    handler: (command: string, payload?: unknown) => void,
+  ) => () => void;
 };
 
 export function getBridge(): DesktopBridge | undefined {

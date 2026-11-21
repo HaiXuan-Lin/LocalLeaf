@@ -50,6 +50,7 @@ class AppState {
       language: "en",
       texBinDir: "",
       compileTimeout: 0,
+      // show the build/ folders that compiles write into (no UI; for debugging)
       showBuildArtifacts: false,
     });
     this.projects = new JsonStore(Path.join(userDataDir, "projects.json"), {});

@@ -142,6 +142,31 @@
       "upstream": "services/web/frontend/js/features/ide-react/components/toolbar/toolbar.tsx",
       "local": "services/web/modules/desktop/frontend/stylesheets/desktop.scss",
       "what": "the toolbar's three groups (menus, folder name, buttons), laid out so that the folder name is centred"
+    },
+    {
+      "upstream": "services/web/frontend/js/features/ide-react/context/tabs-context.tsx",
+      "local": "services/web/modules/desktop/frontend/js/components/desktop-commands.tsx",
+      "what": "useTabsContext(): tabs and closeTab, used by File > Close Tab (⌘W); the last tab stays open"
+    },
+    {
+      "upstream": "services/web/frontend/js/features/ide-react/context/file-tree-open-context.tsx",
+      "local": "services/web/modules/desktop/frontend/js/components/desktop-commands.tsx",
+      "what": "useFileTreeOpenContext(): openEntity, the file of the current tab"
+    },
+    {
+      "upstream": "services/web/frontend/js/shared/context/local-compile-context.tsx",
+      "local": "services/web/modules/desktop/frontend/js/components/compile-preview.tsx",
+      "what": "useLocalCompileContext(): pdfFile, compiling, startCompile; compilingRef is updated in an effect after a compile, so a compile started from a child effect must wait a tick"
+    },
+    {
+      "upstream": "services/web/frontend/js/features/pdf-preview/util/output-files.ts",
+      "local": "services/web/modules/desktop/frontend/js/components/compile-preview.tsx",
+      "what": "handleOutputFiles() keeps extra fields of the output.pdf entry (desktopPreview, build) in pdfFile"
+    },
+    {
+      "upstream": "services/web/frontend/js/features/source-editor/extensions/index.ts",
+      "local": "services/web/modules/desktop/frontend/js/extensions/option-cursor-keys.ts",
+      "what": "shape of a sourceEditorExtensions module: a named export `extension`, a function returning a CodeMirror extension"
     }
   ],
   "build": [

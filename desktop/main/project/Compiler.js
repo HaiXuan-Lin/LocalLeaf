@@ -76,6 +76,11 @@ function killProcessGroup(child, signal) {
 /**
  * Runs latexmk from the user's TeX installation inside the project folder and
  * reports the result in the format of Overleaf's compile API.
+ *
+ * latexmk runs in the folder of the compiled file, as `latexmk` in a terminal
+ * would, but everything it produces (PDF, .aux, .log, .bbl, .synctex.gz,
+ * indexes, ...) goes into a build/ folder next to that file, which the file
+ * tree hides (FileTypes.BUILD_DIRECTORY).
  */
 class Compiler {
   /**
@@ -107,12 +112,22 @@ class Compiler {
    * @param {object|null} options.rootNode the doc to compile
    * @param {boolean} [options.draft]
    * @param {boolean} [options.stopOnFirstError]
+   * @param {boolean} [options.preview] when the doc is not the one of the
+   *        last build (the PDF on screen), answer at once with the PDF an
+   *        earlier compile left in its build folder, if there is one,
+   *        instead of compiling (see _cachedPreview)
    */
-  async compile({ rootNode, draft = false, stopOnFirstError = false }) {
+  async compile({
+    rootNode,
+    draft = false,
+    stopOnFirstError = false,
+    preview = false,
+  }) {
     if (this.running) {
       return this._response("compile-in-progress", null, []);
     }
     const startedAt = Date.now();
+    const previous = this.latestBuild();
     const buildId = newBuildId();
     const buildDir = Path.join(this.buildsDir, buildId);
     await fsp.mkdir(buildDir, { recursive: true });
@@ -120,7 +135,8 @@ class Compiler {
       id: buildId,
       dir: buildDir,
       files: new Map(),
-      rootDir: null,
+      rootDir: null, // folder of the compiled file, where TeX runs
+      outDir: null, // its build/ folder, where the results are
       base: null,
     };
     this.builds.set(buildId, build);
@@ -142,6 +158,22 @@ class Compiler {
           "Settings > Compiler.",
         ].join("\n"),
       );
+    }
+
+    const rootAbsPath = this.tree.absPath(rootNode);
+    const rootDir = Path.dirname(rootAbsPath);
+    const rootFile = Path.basename(rootAbsPath);
+    const base = jobName(rootFile);
+    const outDir = Path.join(rootDir, FileTypes.BUILD_DIRECTORY);
+    build.rootDir = rootDir;
+    build.outDir = outDir;
+    build.base = base;
+
+    const isOtherDocument =
+      !previous || previous.rootDir !== rootDir || previous.base !== base;
+    if (preview && isOtherDocument) {
+      const response = await this._cachedPreview(build, startedAt);
+      if (response) return response;
     }
 
     const compilerFlag =
@@ -167,14 +199,15 @@ class Compiler {
       );
     }
 
-    const rootAbsPath = this.tree.absPath(rootNode);
-    const rootDir = Path.dirname(rootAbsPath);
-    const rootFile = Path.basename(rootAbsPath);
-    const base = jobName(rootFile);
-    build.rootDir = rootDir;
-    build.base = base;
-
-    const args = ["-cd", "-synctex=1", "-interaction=batchmode"];
+    const args = [
+      "-cd",
+      // Both: on the command line they win over a latexmkrc, and a latexmkrc
+      // that sets only $aux_dir would otherwise split the files up.
+      `-auxdir=${FileTypes.BUILD_DIRECTORY}`,
+      `-outdir=${FileTypes.BUILD_DIRECTORY}`,
+      "-synctex=1",
+      "-interaction=batchmode",
+    ];
     if (stopOnFirstError) {
       args.push("-halt-on-error");
     } else {
@@ -205,9 +238,8 @@ class Compiler {
     build.files.set("output.stdout", Path.join(buildDir, "output.stdout"));
     build.files.set("output.stderr", Path.join(buildDir, "output.stderr"));
 
-    // Find what the run left next to the main file.
-    const pdfPath = Path.join(rootDir, `${base}.pdf`);
-    const logPath = Path.join(rootDir, `${base}.log`);
+    // Find what the run left in the build folder.
+    const pdfPath = Path.join(outDir, `${base}.pdf`);
     let pdfIsCurrent = false;
     try {
       const pdfStat = await fsp.stat(pdfPath);
@@ -219,7 +251,7 @@ class Compiler {
     } catch {}
 
     for (const extension of OUTPUT_EXTENSIONS) {
-      const source = Path.join(rootDir, `${base}.${extension}`);
+      const source = Path.join(outDir, `${base}.${extension}`);
       if (extension === "pdf" && !pdfIsCurrent) continue;
       if (!fs.existsSync(source)) continue;
       const name = `output.${extension}`;
@@ -292,40 +324,35 @@ class Compiler {
   }
 
   /**
-   * "Clear cached files": remove the by-products of the last compiles
-   * (latexmk -c), keeping the PDFs.
+   * "Clear cached files": empty the build folders of the last compiles and of
+   * the given main documents, keeping the PDFs.
    */
   async clearCache(rootNodes) {
     this.stop();
-    const tex = await resolveTexEnvironment({
-      customBinDir: this.getSettings().texBinDir,
-    });
-    const targets = new Map();
+    const outDirs = new Set();
     for (const build of this.builds.values()) {
-      if (build.rootDir && build.base) {
-        targets.set(Path.join(build.rootDir, build.base), build);
-      }
+      if (build.outDir) outDirs.add(build.outDir);
     }
     for (const node of rootNodes || []) {
       if (!node || node.removed) continue;
-      const absPath = this.tree.absPath(node);
-      targets.set(
-        Path.join(Path.dirname(absPath), jobName(Path.basename(absPath))),
-        {
-          rootDir: Path.dirname(absPath),
-          base: jobName(Path.basename(absPath)),
-        },
-      );
+      const rootDir = Path.dirname(this.tree.absPath(node));
+      outDirs.add(Path.join(rootDir, FileTypes.BUILD_DIRECTORY));
     }
-    for (const { rootDir, base } of targets.values()) {
-      if (tex.latexmk) {
-        await this._run(tex, ["-c", base], rootDir, 30000);
-      }
-      // latexmk -c leaves a few by-products behind (and may be unavailable).
-      for (const name of await fsp.readdir(rootDir).catch(() => [])) {
-        if (name.startsWith(`${base}.`) && FileTypes.isBuildArtifact(name)) {
-          await fsp.rm(Path.join(rootDir, name), { force: true });
+    for (const outDir of outDirs) {
+      // Only a real folder: a link could lead out of the project.
+      const stat = await fsp.lstat(outDir).catch(() => null);
+      if (!stat || !stat.isDirectory()) continue;
+      const entries = await fsp
+        .readdir(outDir, { withFileTypes: true })
+        .catch(() => []);
+      for (const entry of entries) {
+        if (entry.isFile() && entry.name.toLowerCase().endsWith(".pdf")) {
+          continue;
         }
+        await fsp.rm(Path.join(outDir, entry.name), {
+          recursive: true,
+          force: true,
+        });
       }
     }
     await fsp.rm(this.buildsDir, { recursive: true, force: true });
@@ -344,13 +371,17 @@ class Compiler {
     return latest;
   }
 
-  /** Where SyncTeX should look for a build: {pdfPath, rootDir}. */
+  /**
+   * Where SyncTeX should look for a build: {pdfPath, rootDir}. The .synctex.gz
+   * file is next to the PDF; the paths in it are relative to rootDir, where
+   * TeX ran.
+   */
   synctexTarget(buildId) {
     const build = (buildId && this.builds.get(buildId)) || this.latestBuild();
     if (!build || !build.rootDir) return null;
     return {
       rootDir: build.rootDir,
-      pdfPath: Path.join(build.rootDir, `${build.base}.pdf`),
+      pdfPath: Path.join(build.outDir, `${build.base}.pdf`),
     };
   }
 
@@ -414,6 +445,36 @@ class Compiler {
         finish();
       });
     });
+  }
+
+  /**
+   * The PDF that an earlier compile of the document left in its build
+   * folder, answered as a finished compile so that the editor shows it at
+   * once. The PDF entry is marked `desktopPreview`; the editor then asks for
+   * the real compile (compile-preview.tsx in the desktop front-end module),
+   * which replaces it. No log is included: the old one would show errors
+   * that may be fixed by now. Null when there is no such PDF.
+   */
+  async _cachedPreview(build, startedAt) {
+    const source = Path.join(build.outDir, `${build.base}.pdf`);
+    const copy = Path.join(build.dir, "output.pdf");
+    try {
+      const stat = await fsp.stat(source);
+      if (!stat.isFile() || stat.size === 0) return null;
+      // a snapshot, like a compiled PDF: the real compile rewrites the file
+      await fsp.copyFile(source, copy, fs.constants.COPYFILE_FICLONE);
+    } catch {
+      return null;
+    }
+    build.files.set("output.pdf", copy);
+    this._pruneBuilds();
+    const outputFiles = this._outputFiles(build).map((file) =>
+      file.path === "output.pdf" ? { ...file, desktopPreview: true } : file,
+    );
+    return {
+      ...this._response("success", build, outputFiles, startedAt),
+      desktopPreview: true,
+    };
   }
 
   /**

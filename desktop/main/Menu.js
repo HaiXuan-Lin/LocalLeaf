@@ -123,7 +123,16 @@ function buildMenu(desktop) {
           },
         },
         { type: "separator" },
-        { role: isMac ? "close" : "quit" },
+        // ⌘W closes the editor's current tab, as in VS Code; the window has
+        // ⇧⌘W, as in Safari and VS Code.
+        {
+          id: "close-tab",
+          label: "Close Tab",
+          accelerator: "CmdOrCtrl+W",
+          click: (_item, win) => desktop.closeTab(win || focused()),
+        },
+        { role: "close", accelerator: "CmdOrCtrl+Shift+W" },
+        ...(isMac ? [] : [{ type: "separator" }, { role: "quit" }]),
       ],
     },
     {

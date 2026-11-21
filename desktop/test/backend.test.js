@@ -69,7 +69,10 @@ function makeProject() {
     "Intro text.\n",
   );
   fs.writeFileSync(Path.join(projectDir, "refs.bib"), "@book{k, title={T}}\n");
-  fs.writeFileSync(Path.join(projectDir, "main.aux"), "\\relax\n");
+  // the output of an earlier compile (see Compiler.js)
+  fs.mkdirSync(Path.join(projectDir, "build"));
+  fs.writeFileSync(Path.join(projectDir, "build", "main.aux"), "\\relax\n");
+  fs.writeFileSync(Path.join(projectDir, "build", "main.log"), "old log\n");
   fs.writeFileSync(
     Path.join(projectDir, "figure.png"),
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]),
@@ -113,7 +116,7 @@ describe("project tree", () => {
   });
   after(() => closeSession(ctx));
 
-  test("mirrors the folder, hiding VCS data and build by-products", () => {
+  test("mirrors the folder, hiding VCS data and build folders", () => {
     const root = ctx.joinProjectResponse.project.rootFolder[0];
     assert.equal(root.name, "rootFolder");
     assert.deepEqual(names(root.docs), ["crlf.tex", "main.tex", "refs.bib"]);
@@ -155,8 +158,9 @@ describe("project tree", () => {
       tree.createDoc(tree.root.id, "notes.tex"),
       /already exists/,
     );
+    // hidden, but on disk
     await assert.rejects(
-      tree.createDoc(tree.root.id, "main.aux"),
+      tree.createFolder(tree.root.id, "build"),
       /already exists/,
     );
     await assert.rejects(
@@ -423,11 +427,19 @@ describe("helpers", () => {
   });
 
   test("file classification", () => {
-    assert.equal(FileTypes.isIgnoredFile("main.synctex.gz"), true);
-    assert.equal(FileTypes.isIgnoredFile("data.tar.gz"), false);
+    // build by-products are hidden by their folder, not by their name
+    assert.equal(FileTypes.isIgnoredFile("main.synctex.gz"), false);
+    assert.equal(FileTypes.isIgnoredFile("figure.pdf"), false);
+    assert.equal(FileTypes.isIgnoredFile("main.tex~"), true);
     assert.equal(FileTypes.isIgnoredFile(".DS_Store"), true);
     assert.equal(FileTypes.isIgnoredFile(".latexmkrc"), false);
     assert.equal(FileTypes.isIgnoredDirectory(".git"), true);
+    assert.equal(FileTypes.isIgnoredDirectory("build"), true);
+    assert.equal(
+      FileTypes.isIgnoredDirectory("build", { showBuildArtifacts: true }),
+      false,
+    );
+    assert.equal(FileTypes.isIgnoredDirectory("builds"), false);
     assert.equal(FileTypes.isTextFilename("Makefile"), true);
     assert.equal(FileTypes.isTextFilename("photo.JPG"), false);
   });
@@ -641,16 +653,17 @@ describe("compile and synctex (needs a TeX installation)", async () => {
   after(() => closeSession(ctx));
 
   test(
-    "compiles in place with latexmk and maps positions both ways",
+    "compiles into build/ with latexmk and maps positions both ways",
     { skip },
     async () => {
       const { session, projectDir } = ctx;
+      const buildDir = Path.join(projectDir, "build");
       const result = await session.compile({});
       assert.equal(result.status, "success", JSON.stringify(result));
       const paths = result.outputFiles.map((file) => file.path);
       assert.ok(paths.includes("output.pdf"));
       assert.ok(paths.includes("output.log"));
-      assert.ok(fs.existsSync(Path.join(projectDir, "main.pdf")));
+      assert.ok(paths.includes("output.aux"));
       const pdf = result.outputFiles.find((file) => file.path === "output.pdf");
       assert.ok(pdf.size > 1000);
       assert.match(
@@ -662,11 +675,17 @@ describe("compile and synctex (needs a TeX installation)", async () => {
       const pdfPath = session.compiler.outputFilePath(pdf.build, "output.pdf");
       assert.equal(fs.readFileSync(pdfPath).subarray(0, 4).toString(), "%PDF");
 
-      // build by-products exist on disk but stay out of the tree
-      assert.ok(fs.existsSync(Path.join(projectDir, "main.synctex.gz")));
+      // everything the compile made is in build/, which the tree hides
+      for (const name of ["main.pdf", "main.log", "main.synctex.gz"]) {
+        assert.ok(fs.existsSync(Path.join(buildDir, name)), name);
+      }
+      const madeHere = fs
+        .readdirSync(projectDir)
+        .filter((name) => /^main\.(?!tex$)/.test(name));
+      assert.deepEqual(madeHere, []);
       await session.tree.rescan();
-      assert.equal(session.tree.findByPath("main.synctex.gz"), null);
-      assert.ok(session.tree.findByPath("main.pdf"));
+      assert.equal(session.tree.findByPath("build"), null);
+      assert.equal(session.tree.findByPath("build/main.pdf"), null);
 
       const target = session.compiler.synctexTarget(pdf.build);
       const positions = await Synctex.syncFromCode({
@@ -688,6 +707,52 @@ describe("compile and synctex (needs a TeX installation)", async () => {
       });
       assert.equal(code[0].file, "sections/intro.tex");
       assert.equal(code[0].line, 1);
+
+      // "Clear cached files" empties build/ but keeps the PDF
+      await session.clearCompileCache();
+      assert.deepEqual(fs.readdirSync(buildDir), ["main.pdf"]);
+      assert.ok(fs.existsSync(Path.join(projectDir, "main.tex")));
+    },
+  );
+
+  test(
+    "switching to another main file shows its last PDF at once, then compiles",
+    { skip },
+    async () => {
+      const { session, projectDir } = ctx;
+      const tex = "\\documentclass{article}\n\\begin{document}\nOther\n\\end{document}\n";
+      fs.writeFileSync(Path.join(projectDir, "other.tex"), tex);
+      await session.tree.rescan();
+      const other = session.tree.findByPath("other.tex");
+      const main = session.tree.findByPath("main.tex");
+
+      // no earlier PDF of other.tex: a real compile
+      const first = await session.compile({ rootDocId: other.id, preview: true });
+      assert.equal(first.status, "success");
+      assert.equal(first.desktopPreview, undefined);
+      assert.ok(first.outputFiles.some((file) => file.path === "output.log"));
+
+      // back to main.tex, whose PDF is in build/: shown as it is, no compile
+      const mainPdf = Path.join(projectDir, "build", "main.pdf");
+      const mtime = fs.statSync(mainPdf).mtimeMs;
+      const preview = await session.compile({ rootDocId: main.id, preview: true });
+      assert.equal(preview.status, "success");
+      assert.equal(preview.desktopPreview, true);
+      assert.deepEqual(
+        preview.outputFiles.map((file) => [file.path, file.desktopPreview]),
+        [["output.pdf", true]],
+      );
+      const shown = session.compiler.outputFilePath(preview.buildId, "output.pdf");
+      assert.deepEqual(fs.readFileSync(shown), fs.readFileSync(mainPdf));
+      assert.equal(fs.statSync(mainPdf).mtimeMs, mtime);
+      assert.equal(session.compiler.synctexTarget(preview.buildId).pdfPath, mainPdf);
+
+      // the editor then asks again for the same file: now it compiles
+      const real = await session.compile({ rootDocId: main.id, preview: true });
+      assert.equal(real.status, "success");
+      assert.equal(real.desktopPreview, undefined);
+      assert.ok(real.outputFiles.some((file) => file.path === "output.log"));
+      fs.rmSync(Path.join(projectDir, "other.tex"));
     },
   );
 

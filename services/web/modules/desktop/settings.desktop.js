@@ -7,6 +7,8 @@ const Path = require("node:path");
 
 const component = (name) =>
   Path.resolve(__dirname, "frontend/js/components", name);
+const extension = (name) =>
+  Path.resolve(__dirname, "frontend/js/extensions", name);
 
 module.exports = {
   appName: "LocalLeaf",
@@ -19,5 +21,14 @@ module.exports = {
     railActions: [component("reveal-folder-rail-action.ts")],
     // Settings > Editor: which TeX installation is used.
     settingsModalEditorTabSections: [component("tex-settings-section.tsx")],
+    // Inside the editor's contexts, always mounted, render nothing: menu
+    // commands such as File > Close Tab, and the real compile that follows
+    // the PDF of an earlier compile shown at once for another main file.
+    mainEditorLayoutModals: [
+      component("desktop-commands.tsx"),
+      component("compile-preview.tsx"),
+    ],
+    // CodeMirror: ⌥A/S/D/W/Q/L move the cursor.
+    sourceEditorExtensions: [extension("option-cursor-keys.ts")],
   },
 };

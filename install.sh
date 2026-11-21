@@ -74,7 +74,8 @@ run_privileged() {
 
 quit_running_app() {
   if pgrep -f "$DEST_APP/Contents/MacOS/" >/dev/null 2>&1; then
-    echo "Quitting the running $APP_NAME…"
+    # Braces: a UTF-8 character right after a name counts as part of it.
+    echo "Quitting the running ${APP_NAME}…"
     "$OSASCRIPT" -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       pgrep -f "$DEST_APP/Contents/MacOS/" >/dev/null 2>&1 || return 0

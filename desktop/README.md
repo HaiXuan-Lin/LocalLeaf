@@ -47,11 +47,14 @@ The installed app is roughly 280 MB; about 250 MB of that is the Electron (Chrom
 
 - **Open a folder**: _File ▸ Open Folder…_ (⌘O), the start page, drop a folder on the Dock icon, or `open -a LocalLeaf path/to/folder`. Each folder gets its own window. Recent folders are on the start page and in _File ▸ Open Recent_.
 - **Edit**: changes are saved to disk automatically within about two seconds of typing; there is no Save command. Files changed by another program (git, a script that regenerates a figure, another editor) are picked up while they are open.
-- **Compile**: _Recompile_ or ⌘S / ⌘↵ runs `latexmk` in the folder of the main document. The PDF, `.aux`, `.log`, `.synctex.gz`, … are written next to the source, exactly as when you run `latexmk` in a terminal. Build by-products are hidden from the file tree; the PDF is shown.
+- **Compile**: _Recompile_ or ⌘S / ⌘↵ runs `latexmk` in the folder of the main document. Everything it produces (the PDF, `.aux`, `.log`, `.bbl`, `.synctex.gz`, indexes, …) goes into a `build/` folder next to the compiled file, as `latexmk -outdir=build` in a terminal would. `build/` folders are hidden from the file tree.
   - Compiler (pdfLaTeX, XeLaTeX, LuaLaTeX, LaTeX) and main document are set in _Settings ▸ Compiler_ and remembered per folder. For a new folder the compiler is guessed from a `% !TEX program = …` line or from packages such as `fontspec`, `xeCJK` and `ctex`.
-  - If the file you are editing has its own `\documentclass`, that file is compiled (several main files in one folder work).
-  - A `latexmkrc` / `.latexmkrc` in the folder is respected.
-  - _Clear cached files_ in the log pane runs `latexmk -c` and removes the remaining by-products; the PDF is kept.
+  - If the file you are editing has its own `\documentclass`, that file is compiled (several main files in one folder work), into a `build/` folder next to it: `chapters/ch1.tex` gives `chapters/build/ch1.pdf`.
+  - A `latexmkrc` / `.latexmkrc` in the folder is respected, except for `$out_dir` and `$aux_dir`: the app always uses `build/`.
+  - Compiling another main file than the one whose PDF is shown (e.g. `chapter2.tex` after `chapter1.tex`, or the first compile after opening a folder) shows the PDF an earlier compile left in its `build/` folder at once; the compile then runs and its PDF replaces it.
+  - _Clear cached files_ in the log pane empties the `build/` folder and keeps the PDFs.
+  - TeX reads files from `build/` before the source folder. A package or class that looks for another document's output by a fixed path (e.g. `../main.aux` from a `subfiles` chapter) has to look in `build/` as well.
+- **Keyboard**: ⌘W closes the current editor tab (the last tab stays open, as in Overleaf); ⇧⌘W closes the window. In the editor, ⌥A ⌥S ⌥D ⌥W move the cursor left, down, right and up, and ⌥Q ⌥L go to the start and end of the line, like Home and End (not in the Emacs keybinding mode). These keys no longer type å ß ∂ ∑ œ ¬ in the editor.
 - **SyncTeX**: double-click in the PDF to jump to the source; the arrow buttons
   between editor and PDF go both ways.
 - **TeX installation**: found in `/Library/TeX/texbin`, `/usr/local/texlive/*/bin/*`, TinyTeX, Homebrew, MacPorts and the `PATH` of your login shell. Choose another folder in _LocalLeaf ▸ TeX Distribution…_ or _Settings ▸ Editor ▸ TeX distribution_. Without TeX the editor still works and the log pane says what is missing.
@@ -99,7 +102,7 @@ Overleaf's editor expects a web server, a websocket service, a document updater,
 - Documents use the same operational-transformation text type as Overleaf's
   document-updater (`services/document-updater/app/js/sharejs/types/text.js`, reused unchanged). Every applied update is written to the file at once. A change made on disk by another program becomes an OT update for the editor.
 - The file tree is a mirror of the folder, kept current with a recursive file watcher. Ids are derived from paths, so "last opened file" and layout survive restarts.
-- Compiling runs `latexmk` with the same flags as Overleaf's CLSI service (`-synctex=1 -interaction=batchmode -f`, compiler flag), in place. Each build's PDF and log are copied to a per-build cache so the viewer never reads a half-written file.
+- Compiling runs `latexmk` with the same flags as Overleaf's CLSI service (`-synctex=1 -interaction=batchmode -f`, compiler flag) in the folder of the compiled file, with `-auxdir=build -outdir=build`. Each build's PDF and log are copied to a per-build cache so the viewer never reads a half-written file.
 
 Only three kinds of change touch upstream code, all at build time and all listed in `services/web/modules/desktop/`: module slots (Overleaf's own extension mechanism), a short table of replaced modules (`replacements.js`; the build fails if a replaced file disappears upstream), and a few CSS rules. No upstream source file is edited (only `.gitignore` gains a few lines, and the top-level `README.md` is LocalLeaf's), which keeps merges from upstream simple.
 
@@ -128,7 +131,8 @@ cd desktop && LOCALLEAF_DEBUG=1 npx electron . path/to/folder
 - There is no version history: use git in the folder.
 - Characters outside the Basic Multilingual Plane (emoji) typed in the editor are replaced, as on overleaf.com; existing ones in a file are preserved.
 - Very large folders (more than 20 000 entries) are only partly shown: open the project folder, not a parent of it.
-- The build output directory cannot be changed in the app; use a `latexmkrc` if you need one (the in-app PDF viewer expects the PDF next to the main file).
+- The build folder is always `build/` next to the compiled file; it cannot be renamed, and a folder of your own called `build` is hidden from the file tree too.
+- Files left next to the sources by earlier versions of the app or by `latexmk` in a terminal (`main.aux`, `main.pdf`, …) are shown in the file tree; delete them once.
 - Only macOS is packaged. The code has no macOS-only parts in the editor or backend, but other platforms are not built or tested by `build.sh`.
 
 ## License

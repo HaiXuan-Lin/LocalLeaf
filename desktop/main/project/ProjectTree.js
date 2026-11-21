@@ -41,7 +41,8 @@ class ProjectTree extends EventEmitter {
    * @param {string} options.rootPath absolute path of the project folder
    * @param {(absPath: string) => Promise<void>} [options.trash] moves a path
    *        to the system trash; falls back to deleting
-   * @param {boolean} [options.showBuildArtifacts]
+   * @param {boolean} [options.showBuildArtifacts] show the build/ folders
+   *        that compiles write into (hidden by default)
    */
   constructor({ rootPath, trash, showBuildArtifacts = false }) {
     super();
@@ -198,11 +199,12 @@ class ProjectTree extends EventEmitter {
   _isIgnoredWatchPath(filename) {
     const parts = filename.split(/[\\/]/);
     const basename = parts.pop();
-    if (parts.some((part) => FileTypes.isIgnoredDirectory(part))) return true;
-    // Changes to hidden build by-products do not affect the tree.
-    return FileTypes.isIgnoredFile(basename, {
-      showBuildArtifacts: this.showBuildArtifacts,
-    });
+    // Changes inside hidden folders (VCS data, build/) do not affect the tree.
+    const options = { showBuildArtifacts: this.showBuildArtifacts };
+    if (parts.some((part) => FileTypes.isIgnoredDirectory(part, options))) {
+      return true;
+    }
+    return FileTypes.isIgnoredFile(basename);
   }
 
   /** Ask for the tree to be reconciled with the disk soon. */
@@ -298,7 +300,7 @@ class ProjectTree extends EventEmitter {
       this._emitSocketEvents(events);
       const node = parent.children.get(name);
       if (!node) {
-        // The file is hidden from the tree (e.g. a build artifact).
+        // The file is hidden from the tree (e.g. a dotfile).
         return { success: true, entity_id: null, entity_type: "file" };
       }
       return {
@@ -557,7 +559,14 @@ class ProjectTree extends EventEmitter {
       }
 
       if (isDirectory) {
-        if (FileTypes.isIgnoredDirectory(name) || depth >= MAX_DEPTH) continue;
+        if (
+          FileTypes.isIgnoredDirectory(name, {
+            showBuildArtifacts: this.showBuildArtifacts,
+          }) ||
+          depth >= MAX_DEPTH
+        ) {
+          continue;
+        }
         let node = folder.children.get(name);
         if (node && node.type !== "folder") {
           this._detach(node);
@@ -591,13 +600,7 @@ class ProjectTree extends EventEmitter {
           events?.push(["reciveNewFolder", folder.id, this.folderView(node)]);
         }
       } else if (isFile) {
-        if (
-          FileTypes.isIgnoredFile(name, {
-            showBuildArtifacts: this.showBuildArtifacts,
-          })
-        ) {
-          continue;
-        }
+        if (FileTypes.isIgnoredFile(name)) continue;
         if (!stat) {
           try {
             stat = await fsp.stat(absPath);

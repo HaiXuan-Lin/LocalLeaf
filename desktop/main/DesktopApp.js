@@ -468,6 +468,20 @@ class DesktopApp {
     }
   }
 
+  /**
+   * File ▸ Close Tab (⌘W): in an editor window, close the editor's current
+   * tab (desktop-commands.tsx; the last tab stays open, as in Overleaf).
+   * Other windows (start page, detached PDF) have no tabs and close.
+   */
+  closeTab(win) {
+    if (!win || win.isDestroyed()) return;
+    if (win.localleafRole === "editor") {
+      this.sendCommand(win, "close-tab");
+    } else {
+      win.close();
+    }
+  }
+
   sendCommand(win, command, payload) {
     if (win && !win.isDestroyed()) {
       win.webContents.send("app:command", command, payload);
