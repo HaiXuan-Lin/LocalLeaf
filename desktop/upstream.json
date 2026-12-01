@@ -144,11 +144,6 @@
       "what": "the toolbar's three groups (menus, folder name, buttons), laid out so that the folder name is centred"
     },
     {
-      "upstream": "services/web/frontend/js/features/ide-react/context/tabs-context.tsx",
-      "local": "services/web/modules/desktop/frontend/js/components/desktop-commands.tsx",
-      "what": "useTabsContext(): tabs and closeTab, used by File > Close Tab (⌘W); the last tab stays open"
-    },
-    {
       "upstream": "services/web/frontend/js/features/ide-react/context/file-tree-open-context.tsx",
       "local": "services/web/modules/desktop/frontend/js/components/desktop-commands.tsx",
       "what": "useFileTreeOpenContext(): openEntity, the file of the current tab"

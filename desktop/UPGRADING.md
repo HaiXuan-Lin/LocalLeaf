@@ -24,9 +24,9 @@ one place each:
 1. **Module slots** — `services/web/modules/desktop/settings.desktop.js`.
    Overleaf's own extension mechanism (`importOverleafModules`).
 2. **Replaced modules** — `services/web/modules/desktop/replacements.js`.
-   A table "Overleaf front-end module → desktop version". The eight entries
+   A table "Overleaf front-end module → desktop version". The entries
    remove what needs a server (sharing, history, collaborators) and adapt the
-   toolbar.
+   toolbar, the editor tabs and the file tree's header.
 3. **Page data and feature switches** — `desktop/main/server/html.js` renders
    the `ol-*` meta tags the editor reads; `ProjectSession.projectView()`
    decides which `features` are on.

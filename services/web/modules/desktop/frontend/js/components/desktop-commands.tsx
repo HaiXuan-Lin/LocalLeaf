@@ -8,8 +8,8 @@ import { getBridge } from "../bridge";
  * (DesktopApp.sendCommand in desktop/main). Mounted inside the editor's
  * contexts through the module slot "mainEditorLayoutModals"; renders nothing.
  *
- *   close-tab   File ▸ Close Tab (⌘W): close the current editor tab. As in
- *               Overleaf, the last tab stays open; the window closes with ⇧⌘W.
+ *   close-tab   File ▸ Close Tab (⌘W): close the current editor tab, the
+ *               last one too (as in VS Code); the window closes with ⇧⌘W.
  */
 export default function DesktopCommands() {
   const { tabs, closeTab } = useTabsContext();
@@ -28,7 +28,7 @@ export default function DesktopCommands() {
       const { tabs, closeTab, openEntity } = latest.current;
       const id = openEntity?.entity._id;
       // `tabs` is empty when tabs are switched off in the settings.
-      if (id && tabs.length > 1 && tabs.some((tab) => tab.id === id)) {
+      if (id && tabs.some((tab) => tab.id === id)) {
         void closeTab(id);
       }
     });

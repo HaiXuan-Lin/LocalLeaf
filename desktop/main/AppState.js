@@ -17,7 +17,9 @@ const DEFAULT_USER_SETTINGS = {
   autoPairDelimiters: true,
   pdfViewer: "pdfjs",
   syntaxValidation: true,
-  previewTabs: false,
+  // As in VS Code: a file opened with one click shows in a preview tab,
+  // kept once edited or double-clicked (Overleaf has it, off by default).
+  previewTabs: true,
   fontFamily: "lucida",
   lineHeight: "normal",
   overallTheme: "system",

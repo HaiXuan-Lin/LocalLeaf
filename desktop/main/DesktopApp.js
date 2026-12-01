@@ -470,7 +470,7 @@ class DesktopApp {
 
   /**
    * File ▸ Close Tab (⌘W): in an editor window, close the editor's current
-   * tab (desktop-commands.tsx; the last tab stays open, as in Overleaf).
+   * tab (desktop-commands.tsx; the last tab too, as in VS Code).
    * Other windows (start page, detached PDF) have no tabs and close.
    */
   closeTab(win) {

@@ -21,4 +21,15 @@ module.exports = {
   // One local user with full access and no review features.
   "features/ide-react/context/permissions-context":
     "context/permissions-context.tsx",
+
+  // As in VS Code, the last editor tab can be closed.
+  "features/ide-react/context/tabs-context": "context/tabs-context.tsx",
+  "features/source-editor/components/tabs/tab": "tabs/tab.tsx",
+
+  // As in VS Code's Explorer, the file tree's header collapses all folders
+  // instead of closing the pane.
+  "features/file-tree/components/file-tree-action-buttons":
+    "file-tree/file-tree-action-buttons.tsx",
+  "features/file-tree/components/file-tree-folder":
+    "file-tree/file-tree-folder.tsx",
 };
